@@ -175,6 +175,111 @@ exports.getAIServiceHealth = catchAsync(async (req, res, next) => {
 });
 
 // ============================================
+// METALLISENSE AI COPILOT AND VOICE ENDPOINTS
+// ============================================
+
+exports.explainCopilot = catchAsync(async (req, res, next) => {
+  const { grade, composition } = req.body;
+
+  if (!grade) {
+    return next(new AppError('Grade is required', 400));
+  }
+
+  if (!composition || typeof composition !== 'object') {
+    return next(new AppError('Composition is required', 400));
+  }
+
+  const result = await aiService.explainCopilot(
+    String(grade).toUpperCase(),
+    composition,
+  );
+
+  if (!result.success) {
+    return next(new AppError(result.error, result.statusCode));
+  }
+
+  res.status(200).json(result.data);
+});
+
+exports.chatCopilot = catchAsync(async (req, res, next) => {
+  const { message, include_context = true } = req.body;
+
+  if (!message || typeof message !== 'string' || !message.trim()) {
+    return next(new AppError('Message is required', 400));
+  }
+
+  const result = await aiService.chatCopilot(
+    message.trim(),
+    include_context !== false,
+  );
+
+  if (!result.success) {
+    return next(new AppError(result.error, result.statusCode));
+  }
+
+  res.status(200).json(result.data);
+});
+
+exports.clearCopilotHistory = catchAsync(async (req, res, next) => {
+  const result = await aiService.clearCopilotHistory();
+
+  if (!result.success) {
+    return next(new AppError(result.error, result.statusCode));
+  }
+
+  res.status(200).json(result.data);
+});
+
+exports.transcribeCopilot = catchAsync(async (req, res, next) => {
+  if (!req.file) {
+    return next(new AppError('Audio file is required', 400));
+  }
+
+  const result = await aiService.transcribeCopilot(
+    req.file,
+    req.body.language,
+  );
+
+  if (!result.success) {
+    return next(new AppError(result.error, result.statusCode));
+  }
+
+  res.status(200).json(result.data);
+});
+
+exports.synthesizeCopilot = catchAsync(async (req, res, next) => {
+  const { text, language = 'en', slow = false } = req.body;
+
+  if (!text || typeof text !== 'string' || !text.trim()) {
+    return next(new AppError('Text is required', 400));
+  }
+
+  const result = await aiService.synthesizeCopilot(
+    text,
+    language,
+    slow === true || slow === 'true',
+  );
+
+  if (!result.success) {
+    return next(new AppError(result.error, result.statusCode));
+  }
+
+  res.set('Content-Type', 'audio/mpeg');
+  res.set('Content-Length', result.data.length);
+  res.status(200).send(result.data);
+});
+
+exports.getCopilotVoiceLanguages = catchAsync(async (req, res, next) => {
+  const result = await aiService.getCopilotVoiceLanguages();
+
+  if (!result.success) {
+    return next(new AppError(result.error, result.statusCode));
+  }
+
+  res.status(200).json(result.data);
+});
+
+// ============================================
 // GEMINI AI EXPLANATION ENDPOINTS
 // ============================================
 
