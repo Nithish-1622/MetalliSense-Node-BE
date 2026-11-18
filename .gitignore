@@ -6,3 +6,5 @@ node_modules
 TODO
 README_FOR_AI
 firebase-service-account.json
+dataset.csv
+*.csv
