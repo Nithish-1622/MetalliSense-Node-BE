@@ -1,4 +1,5 @@
 const axios = require('axios');
+const FormData = require('form-data');
 
 class AIService {
   constructor() {
@@ -6,8 +7,10 @@ class AIService {
     this.individualURL =
       process.env.AI_SERVICE_INDIVIDUAL_URL || 'http://localhost:8000';
     // Agent endpoint URL (coordinated agent analysis)
-    this.agentURL = process.env.AI_SERVICE_AGENT_URL || 'http://localhost:8000';
-    this.timeout = 30000; // 30 seconds timeout
+    this.agentURL =
+      process.env.AI_SERVICE_AGENT_URL || 'http://127.0.0.1:8001';
+    this.timeout = 30000;
+    this.voiceTimeout = 90000;
 
     console.log('AI Service Configuration:');
     console.log('  Individual Endpoints URL:', this.individualURL);
@@ -183,6 +186,127 @@ class AIService {
         },
       };
     }
+  }
+
+  // Copilot endpoints
+
+  async explainCopilot(grade, composition) {
+    return this._copilotRequest('post', '/copilot/explain', {
+      grade,
+      composition,
+    });
+  }
+
+  async chatCopilot(message, includeContext = true) {
+    return this._copilotRequest('post', '/copilot/chat', {
+      message,
+      include_context: includeContext,
+    });
+  }
+
+  async clearCopilotHistory() {
+    return this._copilotRequest('delete', '/copilot/chat/history');
+  }
+
+  async transcribeCopilot(file, language) {
+    try {
+      const form = new FormData();
+      form.append('audio', file.buffer, {
+        filename: file.originalname || 'recording.webm',
+        contentType: file.mimetype || 'application/octet-stream',
+      });
+      if (language) form.append('language', language);
+
+      const response = await axios.post(
+        `${this.agentURL}/copilot/voice/transcribe`,
+        form,
+        {
+          timeout: this.voiceTimeout,
+          headers: form.getHeaders(),
+          maxBodyLength: 25 * 1024 * 1024,
+          maxContentLength: 25 * 1024 * 1024,
+        },
+      );
+
+      return { success: true, data: response.data };
+    } catch (error) {
+      return this._copilotError(error);
+    }
+  }
+
+  async synthesizeCopilot(text, language = 'en', slow = false) {
+    try {
+      const response = await axios.post(
+        `${this.agentURL}/copilot/voice/synthesize`,
+        { text, language, slow },
+        {
+          timeout: this.voiceTimeout,
+          responseType: 'arraybuffer',
+        },
+      );
+
+      return {
+        success: true,
+        data: Buffer.from(response.data),
+        contentType: response.headers['content-type'] || 'audio/mpeg',
+      };
+    } catch (error) {
+      return this._copilotError(error);
+    }
+  }
+
+  async getCopilotVoiceLanguages() {
+    return this._copilotRequest('get', '/copilot/voice/languages');
+  }
+
+  async _copilotRequest(method, path, data) {
+    try {
+      const config = { timeout: this.timeout };
+      let response;
+
+      if (method === 'get') {
+        response = await axios.get(`${this.agentURL}${path}`, config);
+      } else if (method === 'delete') {
+        response = await axios.delete(`${this.agentURL}${path}`, config);
+      } else {
+        response = await axios.post(`${this.agentURL}${path}`, data, config);
+      }
+
+      return { success: true, data: response.data };
+    } catch (error) {
+      return this._copilotError(error);
+    }
+  }
+
+  _copilotError(error) {
+    if (
+      error.code === 'ECONNREFUSED' ||
+      error.code === 'ECONNABORTED' ||
+      error.code === 'ETIMEDOUT'
+    ) {
+      return {
+        success: false,
+        statusCode: 503,
+        error: 'MetalliSense AI Copilot service unavailable',
+      };
+    }
+
+    if (error.response) {
+      return {
+        success: false,
+        statusCode: 502,
+        error:
+          error.response.data?.detail ||
+          error.response.data?.error ||
+          'MetalliSense AI Copilot provider request failed',
+      };
+    }
+
+    return {
+      success: false,
+      statusCode: 503,
+      error: 'MetalliSense AI Copilot service unavailable',
+    };
   }
 
   /**
